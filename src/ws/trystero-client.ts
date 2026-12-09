@@ -646,7 +646,7 @@ export class TrysteroWebRTCClient extends BaseWebSocketClient<TrysteroConfig> {
         // });
       }
 
-      override send(data: string | ArrayBufferLike | Blob | ArrayBufferView): void {
+      override send(data: Parameters<WebSocket['send']>[0]): void {
         const url = this.url;
         if (relayUrls.has(url)) {
           logDebug('[trystero-client] Relay socket send:', url, String(data).slice(0, 300));
