@@ -242,7 +242,7 @@ describe('useSyncedControllerSettings', () => {
     expect(harness.settings?.set).toHaveBeenCalledWith('theme', 'after-connected');
   });
 
-  it('clears pending timers through the public helper and on component unmount', async () => {
+  it('clears pending timers through the public helper and flushes them on component unmount', async () => {
     vi.useFakeTimers();
     const harness = mountSyncedSettings({ saveDebounceMs: 50 });
     getQueryOptions().onSuccess?.([{ key: 'theme', value: 'pixelrunner' }]);
@@ -261,10 +261,13 @@ describe('useSyncedControllerSettings', () => {
     expect(vi.getTimerCount()).toBe(1);
 
     harness.wrapper.unmount();
-    await vi.runAllTimersAsync();
+    await flushPromises();
 
-    expect(harness.settings?.set).not.toHaveBeenCalled();
+    // Leaving the page saves the pending change at once instead of dropping it.
+    expect(harness.settings?.set).toHaveBeenCalledExactlyOnceWith('theme', 'midnight');
     expect(vi.getTimerCount()).toBe(0);
+    await vi.runAllTimersAsync();
+    expect(harness.settings?.set).toHaveBeenCalledOnce();
   });
 });
 

@@ -60,13 +60,23 @@ function parseSettingValue(rawValue: string, currentValue: unknown): SyncedContr
 export function useSyncedControllerSettings(options: SyncedControllerSettingsOptions) {
   const isApplyingControllerSettings = ref(false);
   const hasLoadedSettings = ref(false);
-  const pendingSettingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  const pendingSettingSaves = new Map<
+    string,
+    { timer: ReturnType<typeof setTimeout>; save: () => Promise<void> }
+  >();
   const settingsByKey = new Map(options.bindings.map((binding) => [binding.key, binding]));
   const saveDebounceMs = options.saveDebounceMs ?? DEFAULT_SETTINGS_SAVE_DEBOUNCE_MS;
 
   function clearPendingSettingTimers() {
-    pendingSettingTimers.forEach((timer) => clearTimeout(timer));
-    pendingSettingTimers.clear();
+    pendingSettingSaves.forEach(({ timer }) => clearTimeout(timer));
+    pendingSettingSaves.clear();
+  }
+
+  // Leaving the page must not drop a change still inside the debounce window.
+  function flushPendingSettingSaves() {
+    const saves = [...pendingSettingSaves.values()];
+    clearPendingSettingTimers();
+    saves.forEach(({ save }) => void save());
   }
 
   function applySettings(records: Awaited<ReturnType<SettingsAPIInstance['getAll']>>) {
@@ -97,13 +107,13 @@ export function useSyncedControllerSettings(options: SyncedControllerSettingsOpt
       return;
     }
 
-    const existingTimer = pendingSettingTimers.get(key);
-    if (existingTimer) {
-      clearTimeout(existingTimer);
+    const existing = pendingSettingSaves.get(key);
+    if (existing) {
+      clearTimeout(existing.timer);
     }
 
-    const timer = setTimeout(async () => {
-      pendingSettingTimers.delete(key);
+    const save = async () => {
+      pendingSettingSaves.delete(key);
 
       try {
         await options.settings?.set(key, serializeSettingValue(value));
@@ -111,9 +121,9 @@ export function useSyncedControllerSettings(options: SyncedControllerSettingsOpt
       } catch (error) {
         console.error('[SettingsPage] Failed to save device setting:', key, error);
       }
-    }, saveDebounceMs);
+    };
 
-    pendingSettingTimers.set(key, timer);
+    pendingSettingSaves.set(key, { timer: setTimeout(save, saveDebounceMs), save });
   }
 
   const query = useControllerQuery({
@@ -153,7 +163,7 @@ export function useSyncedControllerSettings(options: SyncedControllerSettingsOpt
   });
 
   onBeforeUnmount(() => {
-    clearPendingSettingTimers();
+    flushPendingSettingSaves();
   });
 
   return {
