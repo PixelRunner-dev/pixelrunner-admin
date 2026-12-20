@@ -576,7 +576,12 @@
     "title": "Mettre à jour"
   },
   "fieldLocationbasedComponent": {
-    "useDeviceLocation": "Utiliser la localisation de l'appareil"
+    "useDeviceLocation": "Utiliser la localisation de l'appareil",
+    "loading": "Recherche des lieux…",
+    "error": "Impossible de charger les lieux depuis l'applet.",
+    "noOptions": "L'applet n'a trouvé aucun lieu pour cet endroit. Essayez un autre endroit.",
+    "selected": "Sélectionné : {{display}}",
+    "chooseOption": "Choisir un lieu"
   },
   "fieldOauth2Component": {
     "connect": "Connecter",

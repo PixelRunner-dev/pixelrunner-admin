@@ -65,4 +65,23 @@ test.describe('FieldLocationbased', () => {
     // Toggle remains checked
     await expect(toggle).toBeChecked();
   });
+
+  test('device location runs the applet handler and stores the picked option', async ({ page }) => {
+    await goToLocationbasedApplet(page);
+
+    const field = page.locator('.component--field-locationbased');
+    await field.locator('input[type="checkbox"]').check();
+
+    // The mock handler answers with two options for the device location (Amsterdam).
+    const options = field.getByTestId('locationbased-options');
+    await expect(options).toBeVisible();
+    await expect(options.locator('option')).toHaveText([
+      'Choose a location',
+      'Amsterdam, centre',
+      'Amsterdam, outskirts'
+    ]);
+
+    await options.selectOption({ label: 'Amsterdam, outskirts' });
+    await expect(field.getByTestId('locationbased-selected')).toContainText('Amsterdam, outskirts');
+  });
 });

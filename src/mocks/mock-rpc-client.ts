@@ -382,12 +382,28 @@ const mockAppletSchemas = new Map<string, IAppletSchema>([
           name: 'Location',
           description: 'Location used for timezone and currency display',
           icon: 'map-pin',
+          handler: 'location$location_handler',
           default: null
         }
       ]
     } as unknown as IAppletSchema
   ]
 ]);
+
+// Mirrors a Starlark locationbased handler: a place (JSON string) in, options out.
+function getMockHandlerOptions(params: Record<string, unknown>) {
+  if (params.handler !== 'location$location_handler' || typeof params.value !== 'string') return [];
+  try {
+    const place = JSON.parse(params.value) as { locality?: string; desc?: string; name?: string };
+    const name = place.locality || place.name || place.desc || 'Unknown';
+    return [
+      { display: `${name}, centre`, value: '1001' },
+      { display: `${name}, outskirts`, value: '1002' }
+    ];
+  } catch {
+    return [];
+  }
+}
 
 const defaultSettings: SettingsRecord[] = [
   { key: 'deviceName', value: 'pxlr_mock' },
@@ -748,6 +764,10 @@ export class MockRpcClient {
         method,
         data: cloneMockData(mockAppletSchemas.get(String(params.packageName)) ?? null)
       };
+    }
+
+    if (method === 'callSchemaHandler') {
+      return { method, data: cloneMockData(getMockHandlerOptions(params)) };
     }
 
     if (method === 'installApplet') {

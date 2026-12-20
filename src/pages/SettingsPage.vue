@@ -172,7 +172,7 @@ const securityOptions = computed<string[]>(() => [
 
 const proxyOptions = computed<string[]>(() => ['none', 'manual', 'auto-config']);
 
-const deviceName = ref(`pxlr-${'f91a'}`);
+const deviceName = ref('');
 const date = ref(new Date().toISOString().slice(0, 10));
 const time = ref(new Date().toTimeString().slice(0, 5));
 const location = ref();

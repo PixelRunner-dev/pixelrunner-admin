@@ -576,7 +576,12 @@
     "title": "Aktualisieren"
   },
   "fieldLocationbasedComponent": {
-    "useDeviceLocation": "Gerätestandort verwenden"
+    "useDeviceLocation": "Gerätestandort verwenden",
+    "loading": "Orte werden gesucht…",
+    "error": "Orte konnten nicht vom Applet geladen werden.",
+    "noOptions": "Das Applet hat für diesen Ort keine Ergebnisse gefunden. Versuche einen anderen Ort.",
+    "selected": "Ausgewählt: {{display}}",
+    "chooseOption": "Ort auswählen"
   },
   "fieldOauth2Component": {
     "connect": "Verbinden",

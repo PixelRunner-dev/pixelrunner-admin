@@ -576,7 +576,12 @@
     "title": "Bijwerken"
   },
   "fieldLocationbasedComponent": {
-    "useDeviceLocation": "Gebruik apparaatlocatie"
+    "useDeviceLocation": "Gebruik apparaatlocatie",
+    "loading": "Locaties opzoeken…",
+    "error": "Kan geen locaties laden van de applet.",
+    "noOptions": "De applet vond geen locaties voor deze plaats. Probeer een andere plaats.",
+    "selected": "Geselecteerd: {{display}}",
+    "chooseOption": "Kies een locatie"
   },
   "fieldOauth2Component": {
     "connect": "Verbinden",

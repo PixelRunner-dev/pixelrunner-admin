@@ -576,7 +576,12 @@
     "title": "تحديث"
   },
   "fieldLocationbasedComponent": {
-    "useDeviceLocation": "استخدام موقع الجهاز"
+    "useDeviceLocation": "استخدام موقع الجهاز",
+    "loading": "جارٍ البحث عن المواقع…",
+    "error": "تعذر تحميل المواقع من التطبيق.",
+    "noOptions": "لم يعثر التطبيق على مواقع لهذا المكان. جرّب مكانًا آخر.",
+    "selected": "المحدد: {{display}}",
+    "chooseOption": "اختر موقعًا"
   },
   "fieldOauth2Component": {
     "connect": "اتصال",

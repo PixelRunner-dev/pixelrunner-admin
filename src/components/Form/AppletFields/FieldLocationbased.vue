@@ -1,32 +1,125 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, inject, ref, watch } from 'vue';
 
 import LocationSearch, {
   type LocationResult
 } from '@/components/Form/SettingFields/LocationSearch.vue';
+import { appletConfigContextKey } from '@/utils/applet-config-context.ts';
 import { useClientApi } from '@/ws/index.ts';
 
-import { Toggle as DToggle } from '(vendor)/daisy-ui-kit/index.ts';
+import type { ITypeaheadOption } from '@/ws/api/applets.ts';
 
+import { Select as DSelect, Toggle as DToggle } from '(vendor)/daisy-ui-kit/index.ts';
+
+/**
+ * Tidbyt "locationbased" schema field
+ * (https://tidbyt.dev/docs/reference/schema#locationbased).
+ *
+ * The user picks a place. The applet's Starlark `handler` receives that place
+ * as a JSON string and returns a list of options. The chosen option, stored as
+ * the JSON string `{"display": ..., "value": ...}`, is the field value: applets
+ * read it with `json.decode(config.get(id))["value"]`.
+ */
 interface Props {
   id: string;
-  default?: LocationResult;
+  handler?: string;
+  default?: string;
 }
 
-const { id, default: defaultValue }: Props = defineProps<Props>();
+const { id, handler, default: defaultValue }: Props = defineProps<Props>();
 
-const modelValue = defineModel<LocationResult>();
+// Older admin versions stored the raw place object here; it is replaced on the next pick.
+const modelValue = defineModel<string | LocationResult>();
 
-const { settings } = useClientApi();
+const ctx = inject(appletConfigContextKey, null);
+const { applets, settings } = useClientApi();
+
 const useDeviceLocation = ref(false);
-const emptyLocation: LocationResult = { lat: '', lng: '' };
+const place = ref<LocationResult>(
+  isPlace(modelValue.value) ? modelValue.value : { lat: '', lng: '' }
+);
+const options = ref<ITypeaheadOption[]>([]);
+const isLoading = ref(false);
+const hasError = ref(false);
+const hasSearched = ref(false);
+let requestSeq = 0;
 
-const location = computed({
-  get: () => modelValue.value ?? defaultValue ?? emptyLocation,
-  set: (value) => {
-    modelValue.value = value;
+function isPlace(value: unknown): value is LocationResult {
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    'lat' in (value as object) &&
+    'lng' in (value as object)
+  );
+}
+
+function parseOption(value: unknown): ITypeaheadOption | null {
+  if (typeof value !== 'string' || !value) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!parsed || typeof parsed !== 'object' || !('value' in parsed)) return null;
+    const option = parsed as { display?: unknown; value: ITypeaheadOption['value'] };
+    return {
+      display: typeof option.display === 'string' ? option.display : String(option.value),
+      value: option.value
+    };
+  } catch {
+    return null;
+  }
+}
+
+const selected = computed(() => parseOption(modelValue.value) ?? parseOption(defaultValue));
+
+const selectOptions = computed(() =>
+  options.value.map((option, index) => ({ label: option.display, value: String(index) }))
+);
+
+const selectedIndex = computed({
+  get: () => {
+    const index = options.value.findIndex(
+      (option) => JSON.stringify(option.value) === JSON.stringify(selected.value?.value)
+    );
+    return index === -1 ? '' : String(index);
+  },
+  set: (index: string) => {
+    const option = index === '' ? undefined : options.value[Number(index)];
+    if (option) selectOption(option);
   }
 });
+
+function selectOption(option: ITypeaheadOption) {
+  modelValue.value = JSON.stringify({ display: option.display, value: option.value });
+}
+
+async function loadOptions(next: LocationResult) {
+  if (!next.lat || !next.lng || !handler || !ctx || !applets) return;
+
+  const seq = ++requestSeq;
+  isLoading.value = true;
+  hasError.value = false;
+
+  try {
+    const result = await applets.callTypeaheadHandler(
+      ctx.packageName,
+      handler,
+      JSON.stringify(next)
+    );
+    if (seq !== requestSeq) return;
+    options.value = result;
+    if (result.length === 1) selectOption(result[0]);
+  } catch {
+    if (seq !== requestSeq) return;
+    options.value = [];
+    hasError.value = true;
+  } finally {
+    if (seq === requestSeq) {
+      isLoading.value = false;
+      hasSearched.value = true;
+    }
+  }
+}
+
+watch(place, (next) => void loadOptions(next), { immediate: true });
 
 watch(useDeviceLocation, async (enabled) => {
   if (!enabled || !settings) return;
@@ -34,7 +127,7 @@ watch(useDeviceLocation, async (enabled) => {
     const allSettings = await settings.getAll();
     const locationSetting = allSettings.find((s) => s.key === 'location');
     if (locationSetting?.value) {
-      modelValue.value = JSON.parse(locationSetting.value) as LocationResult;
+      place.value = JSON.parse(locationSetting.value) as LocationResult;
     }
   } catch {
     // ignore parse/API errors — keep existing value
@@ -43,13 +136,43 @@ watch(useDeviceLocation, async (enabled) => {
 </script>
 
 <template>
-  <div class="component--field-locationbased">
+  <div class="component--field-locationbased" :data-handler="handler">
     <label class="flex items-center gap-2 mb-2 text-sm cursor-pointer">
       <DToggle v-model="useDeviceLocation" :id="`${id}-use-device`" />
       <span data-testid="use-device-location-label">{{
         $t('fieldLocationbasedComponent.useDeviceLocation')
       }}</span>
     </label>
-    <LocationSearch v-if="!useDeviceLocation" :id v-model="location" :default="defaultValue" />
+    <LocationSearch v-if="!useDeviceLocation" :id v-model="place" />
+
+    <p v-if="isLoading" class="mt-2 text-sm" data-testid="locationbased-loading">
+      {{ $t('fieldLocationbasedComponent.loading') }}
+    </p>
+    <p v-else-if="hasError" class="mt-2 text-sm text-error" data-testid="locationbased-error">
+      {{ $t('fieldLocationbasedComponent.error') }}
+    </p>
+    <p
+      v-else-if="hasSearched && !options.length"
+      class="mt-2 text-sm text-warning"
+      data-testid="locationbased-empty"
+    >
+      {{ $t('fieldLocationbasedComponent.noOptions') }}
+    </p>
+    <DSelect
+      v-else-if="options.length > 1"
+      :id="`${id}-options`"
+      v-model="selectedIndex"
+      class="mt-2"
+      :aria-label="$t('fieldLocationbasedComponent.chooseOption')"
+      :options="[
+        { label: $t('fieldLocationbasedComponent.chooseOption'), value: '', disabled: true },
+        ...selectOptions
+      ]"
+      data-testid="locationbased-options"
+    />
+
+    <p v-if="selected" class="mt-2 text-sm" data-testid="locationbased-selected">
+      {{ $t('fieldLocationbasedComponent.selected', { display: selected.display }) }}
+    </p>
   </div>
 </template>
