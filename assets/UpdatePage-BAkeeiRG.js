@@ -1,0 +1,1 @@
+import{I as e,bt as t,et as n,y as r,z as i}from"./index-DbHsMcHr.js";var a={};function o(r,a){return n(),i(`main`,null,[e(`h1`,null,t(r.$t(`updatePage.title`)),1)])}var s=r(a,[[`render`,o]]);export{s as default};

@@ -1,1 +1,0 @@
-var e=Symbol(`appletConfigContext`);export{e as t};
