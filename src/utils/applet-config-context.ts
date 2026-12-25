@@ -17,10 +17,12 @@ export interface IAppletConfigContext {
   packageName: string;
   /** Reactive map of every field id → current value. */
   values: Ref<Record<string, AppletConfigurationValue>>;
-  /** Apply a new value for a field id (also used by generated sub-fields). */
-  setValue: (id: string, value: AppletConfigurationValue) => void;
+  /** Apply a new value for a field id (also used by generated sub-fields); undefined removes it. */
+  setValue: (id: string, value: AppletConfigurationValue | undefined) => void;
   /** Set a default for a field id only if no value is set yet. */
   ensureDefault: (id: string, value: AppletConfigurationValue | undefined) => void;
+  /** Block saving while a field (identified by its own key) is still loading. */
+  setPending: (key: symbol, isPending: boolean) => void;
 }
 
 export const appletConfigContextKey: InjectionKey<IAppletConfigContext> =

@@ -10,6 +10,8 @@ import FieldTypeahead from '@/components/Form/AppletFields/FieldTypeahead.vue';
 
 import type { ITypeaheadOption } from '@/ws/api/applets.ts';
 
+vi.mock('i18next', () => ({ default: { t: (key: string) => key } }));
+
 const apiMock = vi.hoisted(() => ({
   applets: {
     callTypeaheadHandler: vi.fn()
@@ -28,8 +30,12 @@ function makeContext(initial: Record<string, unknown> = {}): IAppletConfigContex
     packageName: 'weather',
     values,
     setValue: (id, value) => {
-      values.value = { ...values.value, [id]: value };
+      const next = { ...values.value };
+      if (value === undefined) delete next[id];
+      else next[id] = value;
+      values.value = next;
     },
+    setPending: vi.fn(),
     ensureDefault: (id, value) => {
       if (value !== undefined && values.value[id] === undefined) {
         values.value = { ...values.value, [id]: value };
@@ -84,7 +90,10 @@ describe('FieldTypeahead', () => {
   });
 
   it('debounces typing and calls the handler with the typed query', async () => {
-    const wrapper = mountField({ id: 'city', handler: 'search_cities' });
+    const wrapper = mountField(
+      { id: 'city', handler: 'search_cities' },
+      makeContext({ region: 'NL' })
+    );
 
     const input = wrapper.get<HTMLInputElement>('input');
     await input.setValue('A');
@@ -93,12 +102,13 @@ describe('FieldTypeahead', () => {
 
     expect(apiMock.applets.callTypeaheadHandler).not.toHaveBeenCalled();
 
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(550);
 
     expect(apiMock.applets.callTypeaheadHandler).toHaveBeenCalledExactlyOnceWith(
       'weather',
       'search_cities',
-      'Ams'
+      'Ams',
+      { region: 'NL' }
     );
   });
 
@@ -106,7 +116,7 @@ describe('FieldTypeahead', () => {
     const wrapper = mountField({ id: 'city', handler: 'search_cities' });
 
     await wrapper.get('input').setValue('');
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(550);
 
     expect(apiMock.applets.callTypeaheadHandler).not.toHaveBeenCalled();
   });
@@ -116,7 +126,7 @@ describe('FieldTypeahead', () => {
     const wrapper = mountField({ id: 'city', handler: 'search_cities' });
 
     await wrapper.get('input').setValue('A');
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(550);
     await flushPromises();
 
     const items = wrapper.findAll('[data-testid="typeahead-option"]');
@@ -125,7 +135,9 @@ describe('FieldTypeahead', () => {
 
     await items[1].trigger('mousedown');
 
-    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['anr']);
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([
+      JSON.stringify({ display: 'Antwerp', value: 'anr' })
+    ]);
     expect(wrapper.get<HTMLInputElement>('input').element.value).toBe('Antwerp');
     expect(wrapper.find('[data-testid="typeahead-listbox"]').isVisible()).toBe(false);
   });
@@ -135,15 +147,17 @@ describe('FieldTypeahead', () => {
     const wrapper = mountField({ id: 'city', handler: 'search_cities' });
 
     await wrapper.get('input').setValue('A');
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(550);
     await flushPromises();
 
     await wrapper.findAll('[data-testid="typeahead-option"]')[0].trigger('mousedown');
-    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['ams']);
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([
+      JSON.stringify({ display: 'Amsterdam', value: 'ams' })
+    ]);
 
     await wrapper.get('input').setValue('Amsterdamx');
 
-    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['']);
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([undefined]);
   });
 
   it('supports keyboard navigation: arrows highlight, Enter selects, Escape closes', async () => {
@@ -152,19 +166,21 @@ describe('FieldTypeahead', () => {
 
     const input = wrapper.get<HTMLInputElement>('input');
     await input.setValue('A');
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(550);
     await flushPromises();
 
     await input.trigger('keydown', { key: 'ArrowDown' }); // highlight idx 1
     await input.trigger('keydown', { key: 'Enter' });
 
-    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual(['anr']);
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([
+      JSON.stringify({ display: 'Antwerp', value: 'anr' })
+    ]);
     expect(input.element.value).toBe('Antwerp');
 
     // Open another round, then dismiss with Escape.
     apiMock.applets.callTypeaheadHandler.mockResolvedValueOnce(someOptions);
     await input.setValue('Antwerpx');
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(550);
     await flushPromises();
     expect(wrapper.find('[data-testid="typeahead-listbox"]').isVisible()).toBe(true);
 
@@ -177,7 +193,7 @@ describe('FieldTypeahead', () => {
     const wrapper = mountField({ id: 'city', handler: 'search_cities' });
 
     await wrapper.get('input').setValue('A');
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(550);
     await flushPromises();
 
     expect(wrapper.find('[data-testid="typeahead-error"]').exists()).toBe(true);
@@ -188,7 +204,7 @@ describe('FieldTypeahead', () => {
     const wrapper = mountField({ id: 'city', handler: 'search_cities' });
 
     await wrapper.get('input').setValue('Zzz');
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(550);
     await flushPromises();
 
     expect(wrapper.find('[data-testid="typeahead-empty"]').exists()).toBe(true);
@@ -197,11 +213,11 @@ describe('FieldTypeahead', () => {
   it('does not call the handler without a context or handler prop', async () => {
     const wrapper = mountField({ id: 'city', handler: 'search_cities' }, null);
     await wrapper.get('input').setValue('A');
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(550);
 
     const wrapper2 = mountField({ id: 'city', handler: undefined });
     await wrapper2.get('input').setValue('A');
-    await vi.advanceTimersByTimeAsync(250);
+    await vi.advanceTimersByTimeAsync(550);
 
     expect(apiMock.applets.callTypeaheadHandler).not.toHaveBeenCalled();
   });
@@ -209,5 +225,37 @@ describe('FieldTypeahead', () => {
   it('initialises the input from modelValue when provided', () => {
     const wrapper = mountField({ id: 'city', handler: 'search_cities', modelValue: 'ams' });
     expect(wrapper.get<HTMLInputElement>('input').element.value).toBe('ams');
+  });
+
+  it('shows the display text of a saved option, which can be saved again', () => {
+    const wrapper = mountField({
+      id: 'city',
+      handler: 'search_cities',
+      modelValue: JSON.stringify({ display: 'Amsterdam', value: 'ams' })
+    });
+    const input = wrapper.get<HTMLInputElement>('input').element;
+
+    expect(input.value).toBe('Amsterdam');
+    expect(input.checkValidity()).toBe(true);
+  });
+
+  it('blocks saving while text is typed but no option is picked', async () => {
+    apiMock.applets.callTypeaheadHandler.mockResolvedValue(someOptions);
+    const wrapper = mountField({ id: 'city', handler: 'search_cities' });
+    const input = wrapper.get<HTMLInputElement>('input');
+    expect(input.element.checkValidity()).toBe(true);
+
+    await input.setValue('A');
+    expect(input.element.checkValidity()).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(550);
+    await flushPromises();
+    await wrapper.findAll('[data-testid="typeahead-option"]')[0].trigger('mousedown');
+    expect(input.element.checkValidity()).toBe(true);
+
+    await input.setValue('Ams');
+    expect(input.element.checkValidity()).toBe(false);
+    await input.setValue('');
+    expect(input.element.checkValidity()).toBe(true);
   });
 });

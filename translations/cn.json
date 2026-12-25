@@ -171,7 +171,8 @@
       "typeahead": {
         "loading": "搜索中…",
         "error": "无法加载建议。请重试。",
-        "empty": "没有匹配项。"
+        "empty": "没有匹配项。",
+        "optionMissing": "保存前，请选择一个建议，或清除文字。"
       }
     }
   },

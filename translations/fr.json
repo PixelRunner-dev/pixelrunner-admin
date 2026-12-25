@@ -171,7 +171,8 @@
       "typeahead": {
         "loading": "Recherche…",
         "error": "Impossible de charger les suggestions. Réessayez.",
-        "empty": "Aucun résultat."
+        "empty": "Aucun résultat.",
+        "optionMissing": "Choisissez l'une des suggestions, ou effacez le texte, avant d'enregistrer."
       }
     }
   },

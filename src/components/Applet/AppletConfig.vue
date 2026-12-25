@@ -69,6 +69,7 @@ const isUpdatingHidden = ref(false);
 const isUpdatingPinned = ref(false);
 const formRef = ref<HTMLFormElement | null>(null);
 const configurationValues = ref<Record<string, AppletConfigurationValue>>({});
+const pendingFields = ref(new Set<symbol>());
 const controllerLocation = ref<AppletConfigurationValue | null>(null);
 const isHidden = ref(Boolean(applet.installationDetails?.isHidden));
 const isPinned = ref(Boolean(applet.installationDetails?.isPinned));
@@ -97,21 +98,22 @@ const isAppletSchemaItem = (item: unknown): item is RawAppletSchemaItem => {
   );
 };
 
-const getAppliedConfigurationValue = (
-  item: Pick<IAppletSchemaObject, 'id'>
-): AppletSchemaValue | undefined => {
+const getAppliedConfig = (): Record<string, AppletSchemaValue> | undefined => {
   const appliedConfigurations = applet.installationDetails?.appliedConfigurations;
 
   if (!applet.isInstalled || !appliedConfigurations) {
     return undefined;
   }
 
-  const config =
-    appliedConfigurations.config ??
-    (appliedConfigurations as unknown as Record<string, AppletSchemaValue>);
-
-  return config[item.id] as AppletSchemaValue | undefined;
+  return (appliedConfigurations.config ?? appliedConfigurations) as unknown as Record<
+    string,
+    AppletSchemaValue
+  >;
 };
+
+const getAppliedConfigurationValue = (
+  item: Pick<IAppletSchemaObject, 'id'>
+): AppletSchemaValue | undefined => getAppliedConfig()?.[item.id];
 
 const normalizeDefaultValue = (
   item: RawAppletSchemaItem,
@@ -164,9 +166,15 @@ const parseSettingValue = (value: unknown): AppletConfigurationValue | null => {
 const getSchemaItemInitialValue = (
   item: IAppletSchemaObject
 ): AppletConfigurationValue | undefined => {
-  // Left out until an option is picked: applets fall back to their own default
-  // only when the key is missing, and fail on an empty string.
-  if (item.type === 'locationbased') return item.default || undefined;
+  switch (item.type) {
+    // Left out until an option is picked: applets fall back to their own default
+    // only when the key is missing, and fail on an empty string.
+    case 'locationbased':
+    case 'typeahead':
+    // Has no value of its own, but one of its sub-fields can share its id.
+    case 'generated':
+      return item.default || undefined;
+  }
 
   if (item.default !== undefined) {
     return item.default;
@@ -189,12 +197,19 @@ const getSchemaItemInitialValue = (
 const createInitialConfigurationValues = (
   items: IAppletSchemaObject[]
 ): Record<string, AppletConfigurationValue> => {
+  // Generated sub-fields are not in the schema, so their saved values are taken over as
+  // they are; FieldGenerated drops the ones that no longer apply.
+  const saved = items.some((item) => item.type === 'generated') ? getAppliedConfig() : undefined;
+  const subFieldValues = Object.fromEntries(
+    Object.entries(saved ?? {}).filter(([id]) => !items.some((item) => item.id === id))
+  ) as Record<string, AppletConfigurationValue>;
+
   return items.reduce<Record<string, AppletConfigurationValue>>((values, item) => {
     const value = getSchemaItemInitialValue(item);
     if (value !== undefined) values[item.id] = value;
 
     return values;
-  }, {});
+  }, subFieldValues);
 };
 
 const parseSchemaResponse = (schemaResponse: unknown): ParsedAppletSchema | null => {
@@ -231,11 +246,11 @@ const parseSchemaResponse = (schemaResponse: unknown): ParsedAppletSchema | null
 
 const getFieldComponent = (item: IAppletSchemaObject) => fieldComponents[item.type];
 
-const setConfigurationValue = (id: string, value: AppletConfigurationValue) => {
-  configurationValues.value = {
-    ...configurationValues.value,
-    [id]: value
-  };
+const setConfigurationValue = (id: string, value: AppletConfigurationValue | undefined) => {
+  const values = { ...configurationValues.value };
+  if (value === undefined) delete values[id];
+  else values[id] = value;
+  configurationValues.value = values;
 };
 
 const createAppliedConfigurations = (): IAppletConfigurations => ({
@@ -285,7 +300,8 @@ const redirectToApplets = async () => {
 };
 
 const handleSubmit = async () => {
-  if (!applets || isBusy.value || !formRef.value?.reportValidity()) return;
+  if (!applets || isBusy.value || pendingFields.value.size) return;
+  if (!formRef.value?.reportValidity()) return;
 
   isSubmitting.value = true;
 
@@ -401,11 +417,15 @@ const updatePinnedState = async (nextValue: boolean) => {
 provide(appletConfigContextKey, {
   packageName: applet.packageName,
   values: configurationValues,
-  setValue: (id: string, value: ContextValue) => setConfigurationValue(id, value),
+  setValue: (id: string, value: ContextValue | undefined) => setConfigurationValue(id, value),
   ensureDefault: (id: string, value: ContextValue | undefined) => {
     if (value !== undefined && configurationValues.value[id] === undefined) {
       setConfigurationValue(id, value);
     }
+  },
+  setPending: (key: symbol, isPending: boolean) => {
+    if (isPending) pendingFields.value.add(key);
+    else pendingFields.value.delete(key);
   }
 });
 
@@ -497,7 +517,7 @@ watch(
           primary
           wide
           data-testid="applet-config-submit"
-          :disabled="!isConnected || isBusy"
+          :disabled="!isConnected || isBusy || pendingFields.size > 0"
         >
           {{
             isSubmitting

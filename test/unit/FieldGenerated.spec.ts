@@ -26,8 +26,12 @@ function makeContext(initial: Record<string, unknown> = {}): IAppletConfigContex
     packageName: 'weather',
     values,
     setValue: (id, value) => {
-      values.value = { ...values.value, [id]: value };
+      const next = { ...values.value };
+      if (value === undefined) delete next[id];
+      else next[id] = value;
+      values.value = next;
     },
+    setPending: vi.fn(),
     ensureDefault: (id, value) => {
       if (value !== undefined && values.value[id] === undefined) {
         values.value = { ...values.value, [id]: value };
@@ -73,7 +77,8 @@ describe('FieldGenerated', () => {
     expect(apiMock.applets.callSchemaHandler).toHaveBeenCalledExactlyOnceWith(
       'weather',
       'list_cities',
-      'NL'
+      'NL',
+      { country: 'NL' }
     );
   });
 
@@ -93,7 +98,8 @@ describe('FieldGenerated', () => {
     expect(apiMock.applets.callSchemaHandler).toHaveBeenLastCalledWith(
       'weather',
       'list_cities',
-      'ES'
+      'ES',
+      { country: 'ES' }
     );
   });
 
@@ -143,5 +149,83 @@ describe('FieldGenerated', () => {
 
     await vi.advanceTimersByTimeAsync(250);
     expect(apiMock.applets.callSchemaHandler).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [true, 'true'],
+    [false, 'false'],
+    [undefined, ''],
+    [{ lat: '1' }, '{"lat":"1"}']
+  ])('passes source value %o to the handler as text', async (value, expected) => {
+    const ctx = makeContext(value === undefined ? {} : { country: value });
+    mountField({ id: 'city', source: 'country', handler: 'list_cities' }, ctx);
+    await vi.advanceTimersByTimeAsync(250);
+
+    expect(apiMock.applets.callSchemaHandler.mock.calls[0]?.[2]).toBe(expected);
+  });
+
+  it('replaces the fields and values of the previous source value', async () => {
+    const dropdown = (values: string[]) => ({
+      id: 'city',
+      type: 'dropdown',
+      name: 'City',
+      options: values.map((value) => ({ display: value, value }))
+    });
+    const ctx = makeContext({ country: 'NL', city: 'ams', other: 'untouched' });
+    apiMock.applets.callSchemaHandler
+      .mockResolvedValueOnce([
+        dropdown(['rtm', 'ams']),
+        { id: 'tram', type: 'onoff', name: 'Tram', default: 'true' }
+      ])
+      .mockResolvedValueOnce([dropdown(['ber', 'muc'])]);
+    mountField({ id: 'gen', source: 'country', handler: 'list_cities' }, ctx);
+    await vi.advanceTimersByTimeAsync(250);
+    await flushPromises();
+    expect(ctx.values.value).toEqual({
+      country: 'NL',
+      city: 'ams',
+      tram: 'true',
+      other: 'untouched'
+    });
+
+    ctx.setValue('country', 'DE');
+    await vi.advanceTimersByTimeAsync(250);
+    await flushPromises();
+
+    expect(ctx.values.value).toEqual({ country: 'DE', city: 'ber', other: 'untouched' });
+  });
+
+  it('keeps saved values when the handler fails', async () => {
+    const ctx = makeContext({ country: 'NL', city: 'ams' });
+    apiMock.applets.callSchemaHandler.mockRejectedValueOnce(new Error('boom'));
+    mountField({ id: 'gen', source: 'country', handler: 'list_cities' }, ctx);
+    await vi.advanceTimersByTimeAsync(250);
+    await flushPromises();
+
+    expect(ctx.values.value).toEqual({ country: 'NL', city: 'ams' });
+  });
+
+  it('blocks saving from a source change until the newest answer arrives', async () => {
+    let answerFirst: (value: unknown[]) => void = () => undefined;
+    let answerSecond: (value: unknown[]) => void = () => undefined;
+    apiMock.applets.callSchemaHandler
+      .mockImplementationOnce(() => new Promise((resolve) => (answerFirst = resolve)))
+      .mockImplementationOnce(() => new Promise((resolve) => (answerSecond = resolve)));
+    const ctx = makeContext({ country: 'NL' });
+    mountField({ id: 'gen', source: 'country', handler: 'list_cities' }, ctx);
+    const lastPending = () => vi.mocked(ctx.setPending).mock.lastCall?.[1];
+    expect(lastPending()).toBe(true);
+    await vi.advanceTimersByTimeAsync(250);
+
+    ctx.setValue('country', 'DE');
+    await flushPromises();
+    answerFirst([]);
+    await flushPromises();
+    expect(lastPending()).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(250);
+    answerSecond([]);
+    await flushPromises();
+    expect(lastPending()).toBe(false);
   });
 });

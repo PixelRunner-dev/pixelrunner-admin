@@ -171,7 +171,8 @@
       "typeahead": {
         "loading": "Searching…",
         "error": "Could not load suggestions. Try again.",
-        "empty": "No matches."
+        "empty": "No matches.",
+        "optionMissing": "Choose one of the suggestions, or clear the text, before saving."
       }
     }
   },

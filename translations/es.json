@@ -171,7 +171,8 @@
       "typeahead": {
         "loading": "Buscando…",
         "error": "No se pudieron cargar las sugerencias. Inténtalo de nuevo.",
-        "empty": "Sin resultados."
+        "empty": "Sin resultados.",
+        "optionMissing": "Elige una de las sugerencias, o borra el texto, antes de guardar."
       }
     }
   },

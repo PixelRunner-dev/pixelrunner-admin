@@ -171,7 +171,8 @@
       "typeahead": {
         "loading": "Wird gesucht…",
         "error": "Vorschläge konnten nicht geladen werden. Erneut versuchen.",
-        "empty": "Keine Treffer."
+        "empty": "Keine Treffer.",
+        "optionMissing": "Wähle vor dem Speichern einen der Vorschläge aus oder lösche den Text."
       }
     }
   },

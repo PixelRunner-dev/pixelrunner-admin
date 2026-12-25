@@ -371,6 +371,41 @@ const mockAppletSchemas = new Map<string, IAppletSchema>([
     } as unknown as IAppletSchema
   ],
   [
+    'usdebtclock',
+    {
+      version: '1',
+      notifications: [],
+      schema: [
+        {
+          type: 'typeahead',
+          id: 'state',
+          name: 'State',
+          description: 'State to show the debt of',
+          icon: 'map-pin',
+          handler: 'state$search_states'
+        },
+        {
+          type: 'dropdown',
+          id: 'view',
+          name: 'View',
+          description: 'What to show',
+          icon: 'chart',
+          default: 'total',
+          options: [
+            { display: 'Total', value: 'total' },
+            { display: 'Per person', value: 'person' }
+          ]
+        },
+        {
+          type: 'generated',
+          id: 'view_options',
+          source: 'view',
+          handler: 'view_options$get_view_options'
+        }
+      ]
+    } as unknown as IAppletSchema
+  ],
+  [
     'bitcointicker',
     {
       version: '1',
@@ -390,8 +425,21 @@ const mockAppletSchemas = new Map<string, IAppletSchema>([
   ]
 ]);
 
-// Mirrors a Starlark locationbased handler: a place (JSON string) in, options out.
-function getMockHandlerOptions(params: Record<string, unknown>) {
+// Mirrors the Starlark handlers: always a string in; options or extra fields out.
+function getMockHandlerResult(params: Record<string, unknown>) {
+  if (params.handler === 'state$search_states') {
+    const query = String(params.value).toLowerCase();
+    return [
+      { display: 'New York', value: 'ny' },
+      { display: 'New Jersey', value: 'nj' },
+      { display: 'Texas', value: 'tx' }
+    ].filter((option) => option.display.toLowerCase().includes(query));
+  }
+  if (params.handler === 'view_options$get_view_options') {
+    return params.value === 'person'
+      ? [{ type: 'text', id: 'label', name: 'Label', description: 'Text above', default: 'Each' }]
+      : [];
+  }
   if (params.handler !== 'location$location_handler' || typeof params.value !== 'string') return [];
   try {
     const place = JSON.parse(params.value) as { locality?: string; desc?: string; name?: string };
@@ -767,7 +815,7 @@ export class MockRpcClient {
     }
 
     if (method === 'callSchemaHandler') {
-      return { method, data: cloneMockData(getMockHandlerOptions(params)) };
+      return { method, data: cloneMockData(getMockHandlerResult(params)) };
     }
 
     if (method === 'installApplet') {

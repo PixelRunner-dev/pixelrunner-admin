@@ -10,6 +10,7 @@ import type { IAppletConfigurations, IFullApplet, UUID } from 'pixelrunner-share
 const appletApiMock = vi.hoisted(() => ({
   isConnected: { __v_isRef: true, value: true },
   applets: {
+    callSchemaHandler: vi.fn(),
     getSchema: vi.fn(),
     install: vi.fn(),
     remove: vi.fn(),
@@ -66,6 +67,7 @@ describe('AppletConfig', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     installWorkerMock();
     appletApiMock.isConnected.value = true;
+    appletApiMock.applets.callSchemaHandler.mockReset();
     appletApiMock.applets.getSchema.mockReset();
     appletApiMock.applets.install.mockReset();
     appletApiMock.applets.remove.mockReset();
@@ -104,12 +106,15 @@ describe('AppletConfig', () => {
   });
 
   it.each([
-    ['nothing saved', undefined, {}],
-    ['an empty string saved', '', {}],
-    ['an option saved', '{"display":"A","value":"1"}', { stop: '{"display":"A","value":"1"}' }]
-  ])('submits a locationbased field with %s', async (_case, saved, expected) => {
+    ['locationbased', undefined, {}],
+    ['locationbased', '', {}],
+    ['typeahead', '', {}],
+    ['generated', '', {}],
+    ['locationbased', '{"display":"A","value":"1"}', { stop: '{"display":"A","value":"1"}' }],
+    ['typeahead', '{"display":"A","value":"1"}', { stop: '{"display":"A","value":"1"}' }]
+  ])('submits a %s field that was saved as %o', async (type, saved, expected) => {
     appletApiMock.applets.getSchema.mockResolvedValue({
-      schema: [{ type: 'locationbased', id: 'stop', name: 'Stop', handler: 'stop$get' }]
+      schema: [{ type, id: 'stop', name: 'Stop', handler: 'stop$get' }]
     });
     const wrapper = mountConfig(
       makeApplet({ installed: true, config: saved === undefined ? {} : { stop: saved } })
@@ -123,6 +128,37 @@ describe('AppletConfig', () => {
     expect(appletApiMock.applets.saveConfig).toHaveBeenCalledWith(expect.any(String), {
       appId: 'weather',
       config: expected
+    });
+  });
+
+  it('keeps saved values of generated fields and waits for the handler before saving', async () => {
+    let answer: (fields: unknown[]) => void = () => undefined;
+    appletApiMock.applets.callSchemaHandler.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve))
+    );
+    appletApiMock.applets.getSchema.mockResolvedValue({
+      schema: [
+        { type: 'text', id: 'source', name: 'Source', default: 'x' },
+        { type: 'generated', id: 'more', source: 'source', handler: 'more$get' }
+      ]
+    });
+    const wrapper = mountConfig(
+      makeApplet({ installed: true, config: { source: 'y', more: '', sub: 'SAVED' } })
+    );
+    await vi.waitFor(() => expect(appletApiMock.applets.callSchemaHandler).toHaveBeenCalled());
+    setReportValidity(wrapper, true);
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
+    await wrapper.get('form').trigger('submit');
+    expect(appletApiMock.applets.saveConfig).not.toHaveBeenCalled();
+
+    answer([{ type: 'text', id: 'sub', name: 'Sub', default: 'DEFAULT' }]);
+    await flushPromises();
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(appletApiMock.applets.saveConfig).toHaveBeenCalledWith(expect.any(String), {
+      appId: 'weather',
+      config: { source: 'y', sub: 'SAVED' }
     });
   });
 

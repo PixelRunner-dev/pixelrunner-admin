@@ -171,7 +171,8 @@
       "typeahead": {
         "loading": "Zoeken…",
         "error": "Kon suggesties niet laden. Probeer het opnieuw.",
-        "empty": "Geen resultaten."
+        "empty": "Geen resultaten.",
+        "optionMissing": "Kies een van de suggesties, of wis de tekst, voordat je opslaat."
       }
     }
   },

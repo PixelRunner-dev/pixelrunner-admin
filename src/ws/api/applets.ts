@@ -107,17 +107,20 @@ export class AppletAPI extends ApiClientBase<IRpcClient> {
    *
    * @param packageName - The applet package name
    * @param handler - Starlark function name from the schema
-   * @param value - Current value of the source field, forwarded as-is
+   * @param value - Current value of the source field, as text
+   * @param config - Current form values, for handlers that also read other fields
    */
   async callSchemaHandler(
     packageName: string,
     handler: string,
-    value: unknown
+    value: string,
+    config: Record<string, unknown> = {}
   ): Promise<IAppletSchemaObject[]> {
     const data = await this.action<IAppletSchemaObject[] | null>('callSchemaHandler', {
       packageName,
       handler,
-      value
+      value,
+      config
     });
 
     return Array.isArray(data) ? data : [];
@@ -131,16 +134,19 @@ export class AppletAPI extends ApiClientBase<IRpcClient> {
    * @param packageName - The applet package name
    * @param handler - Starlark function name from the schema
    * @param value - Current query text from the input field
+   * @param config - Current form values, for handlers that also read other fields
    */
   async callTypeaheadHandler(
     packageName: string,
     handler: string,
-    value: string
+    value: string,
+    config: Record<string, unknown> = {}
   ): Promise<ITypeaheadOption[]> {
     const data = await this.action<ITypeaheadOption[] | null>('callSchemaHandler', {
       packageName,
       handler,
-      value
+      value,
+      config
     });
 
     if (!Array.isArray(data)) return [];

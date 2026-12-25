@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import i18next from 'i18next';
 
 import { appletConfigContextKey } from '@/utils/applet-config-context.ts';
+import { parseSchemaOption, serializeSchemaOption } from '@/utils/schema-option.ts';
 import { useClientApi } from '@/ws/index.ts';
 
 import type { ITypeaheadOption } from '@/ws/api/applets.ts';
@@ -18,7 +20,8 @@ import { Flex as DFlex, Input as DInput, Text as DText } from '(vendor)/daisy-ui
  * - the input text is the live query;
  * - typing triggers a debounced handler call;
  * - the dropdown shows option.display strings;
- * - selecting an option stores option.value as the field value.
+ * - selecting an option stores it as the JSON string
+ *   `{"display": ..., "value": ...}`; without one the field has no value.
  */
 interface Props {
   id: string;
@@ -28,16 +31,17 @@ interface Props {
 }
 
 const { id, handler, default: defaultValue, placeholder } = defineProps<Props>();
-const modelValue = defineModel<string>();
+const modelValue = defineModel<string | undefined>();
 
 const ctx = inject(appletConfigContextKey, null);
 const { applets } = useClientApi();
 
-const FETCH_DEBOUNCE_MS = 200;
+// Every search starts pixlet on the device, so wait until typing pauses.
+const FETCH_DEBOUNCE_MS = 500;
 const MIN_QUERY_LENGTH = 1;
 
-const query = ref<string>(stringifyInitialValue(modelValue.value ?? defaultValue));
-const lastPicked = ref<ITypeaheadOption | null>(null);
+const lastPicked = ref<ITypeaheadOption | null>(toOption(modelValue.value ?? defaultValue));
+const query = ref<string>(lastPicked.value?.display ?? '');
 const options = ref<ITypeaheadOption[]>([]);
 const isOpen = ref(false);
 const isLoading = ref(false);
@@ -51,6 +55,10 @@ function focusInput() {
   rootRef.value?.querySelector<HTMLInputElement>('input')?.focus();
 }
 
+// Text alone is not a value. Without this check, saving would silently drop it.
+const isOptionMissing = computed(
+  () => query.value.trim() !== '' && lastPicked.value?.display !== query.value
+);
 const isConfigured = computed(() => Boolean(handler && ctx));
 const hasOptions = computed(() => options.value.length > 0);
 const activeOptionId = computed(() =>
@@ -61,10 +69,10 @@ let fetchTimer: ReturnType<typeof setTimeout> | undefined;
 let fetchSeq = 0;
 let outsideClickHandler: ((event: MouseEvent) => void) | undefined;
 
-function stringifyInitialValue(value: unknown): string {
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  return '';
+function toOption(value: unknown): ITypeaheadOption | null {
+  if (!value) return null;
+  // Anything else than a saved option, such as a plain applet default, is shown as it is.
+  return parseSchemaOption(value) ?? { display: String(value), value: String(value) };
 }
 
 function cancelPendingFetch() {
@@ -88,7 +96,12 @@ async function fetchOptions(value: string) {
   hasError.value = false;
 
   try {
-    const result = await applets.callTypeaheadHandler(ctx.packageName, handler, value);
+    const result = await applets.callTypeaheadHandler(
+      ctx.packageName,
+      handler,
+      value,
+      ctx.values.value
+    );
 
     if (seq !== fetchSeq) return;
 
@@ -121,7 +134,7 @@ function onInput(event: Event) {
   // Diverged from the last picked option → invalidate the stored value
   // so the user must pick again. Tidbyt typeahead requires a selection.
   if (lastPicked.value && lastPicked.value.display !== value) {
-    modelValue.value = '';
+    modelValue.value = undefined;
     lastPicked.value = null;
   }
 
@@ -131,7 +144,7 @@ function onInput(event: Event) {
 function selectOption(option: ITypeaheadOption) {
   lastPicked.value = option;
   query.value = option.display;
-  modelValue.value = typeof option.value === 'string' ? option.value : JSON.stringify(option.value);
+  modelValue.value = serializeSchemaOption(option);
   options.value = [];
   isOpen.value = false;
   highlightedIndex.value = -1;
@@ -213,16 +226,23 @@ attachOutsideHandler();
 watch(
   () => modelValue.value,
   (next) => {
-    if (typeof next !== 'string' && typeof next !== 'number' && typeof next !== 'boolean') {
-      return;
-    }
-    const text = String(next);
-    if (lastPicked.value?.display === query.value) return;
-    if (text && text !== query.value) {
-      query.value = text;
-    }
+    const option = toOption(next);
+    if (!option || JSON.stringify(option) === JSON.stringify(lastPicked.value)) return;
+    lastPicked.value = option;
+    query.value = option.display;
   }
 );
+
+function updateValidity() {
+  rootRef.value
+    ?.querySelector('input')
+    ?.setCustomValidity(
+      isOptionMissing.value ? i18next.t('applet.config.typeahead.optionMissing') : ''
+    );
+}
+
+onMounted(updateValidity);
+watch(isOptionMissing, updateValidity);
 
 onBeforeUnmount(() => {
   cancelPendingFetch();

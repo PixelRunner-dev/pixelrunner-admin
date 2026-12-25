@@ -6,6 +6,7 @@ import LocationSearch, {
   type LocationResult
 } from '@/components/Form/SettingFields/LocationSearch.vue';
 import { appletConfigContextKey } from '@/utils/applet-config-context.ts';
+import { parseSchemaOption, serializeSchemaOption } from '@/utils/schema-option.ts';
 import { useClientApi } from '@/ws/index.ts';
 
 import type { ITypeaheadOption } from '@/ws/api/applets.ts';
@@ -59,22 +60,9 @@ function isPlace(value: unknown): value is LocationResult {
   );
 }
 
-function parseOption(value: unknown): ITypeaheadOption | null {
-  if (typeof value !== 'string' || !value) return null;
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (!parsed || typeof parsed !== 'object' || !('value' in parsed)) return null;
-    const option = parsed as { display?: unknown; value: ITypeaheadOption['value'] };
-    return {
-      display: typeof option.display === 'string' ? option.display : String(option.value),
-      value: option.value
-    };
-  } catch {
-    return null;
-  }
-}
-
-const selected = computed(() => parseOption(modelValue.value) ?? parseOption(defaultValue));
+const selected = computed(
+  () => parseSchemaOption(modelValue.value) ?? parseSchemaOption(defaultValue)
+);
 
 const selectOptions = computed(() =>
   options.value.map((option, index) => ({ label: option.display, value: String(index) }))
@@ -94,7 +82,7 @@ const selectedIndex = computed({
 });
 
 function selectOption(option: ITypeaheadOption) {
-  modelValue.value = JSON.stringify({ display: option.display, value: option.value });
+  modelValue.value = serializeSchemaOption(option);
   isOptionChosen.value = true;
 }
 
