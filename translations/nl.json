@@ -581,7 +581,8 @@
     "error": "Kan geen locaties laden van de applet.",
     "noOptions": "De applet vond geen locaties voor deze plaats. Probeer een andere plaats.",
     "selected": "Geselecteerd: {{display}}",
-    "chooseOption": "Kies een locatie"
+    "chooseOption": "Kies een locatie",
+    "optionMissing": "Kies een van de locaties hieronder, of wis de plaats, voordat je opslaat."
   },
   "fieldOauth2Component": {
     "connect": "Verbinden",

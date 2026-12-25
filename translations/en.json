@@ -581,7 +581,8 @@
     "error": "Could not load locations from the applet.",
     "noOptions": "The applet found no locations for this place. Try a different place.",
     "selected": "Selected: {{display}}",
-    "chooseOption": "Choose a location"
+    "chooseOption": "Choose a location",
+    "optionMissing": "Choose one of the locations below, or clear the place, before saving."
   },
   "fieldOauth2Component": {
     "connect": "Connect",

@@ -581,7 +581,8 @@
     "error": "Impossible de charger les lieux depuis l'applet.",
     "noOptions": "L'applet n'a trouvé aucun lieu pour cet endroit. Essayez un autre endroit.",
     "selected": "Sélectionné : {{display}}",
-    "chooseOption": "Choisir un lieu"
+    "chooseOption": "Choisir un lieu",
+    "optionMissing": "Choisissez l'un des lieux ci-dessous, ou effacez l'endroit, avant d'enregistrer."
   },
   "fieldOauth2Component": {
     "connect": "Connecter",

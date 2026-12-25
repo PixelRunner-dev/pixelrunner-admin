@@ -581,7 +581,8 @@
     "error": "No se pudieron cargar las ubicaciones del applet.",
     "noOptions": "El applet no encontró ubicaciones para este lugar. Prueba con otro lugar.",
     "selected": "Seleccionado: {{display}}",
-    "chooseOption": "Elige una ubicación"
+    "chooseOption": "Elige una ubicación",
+    "optionMissing": "Elige una de las ubicaciones de abajo, o borra el lugar, antes de guardar."
   },
   "fieldOauth2Component": {
     "connect": "Conectar",

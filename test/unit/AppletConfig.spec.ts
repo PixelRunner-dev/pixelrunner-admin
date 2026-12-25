@@ -103,6 +103,29 @@ describe('AppletConfig', () => {
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined();
   });
 
+  it.each([
+    ['nothing saved', undefined, {}],
+    ['an empty string saved', '', {}],
+    ['an option saved', '{"display":"A","value":"1"}', { stop: '{"display":"A","value":"1"}' }]
+  ])('submits a locationbased field with %s', async (_case, saved, expected) => {
+    appletApiMock.applets.getSchema.mockResolvedValue({
+      schema: [{ type: 'locationbased', id: 'stop', name: 'Stop', handler: 'stop$get' }]
+    });
+    const wrapper = mountConfig(
+      makeApplet({ installed: true, config: saved === undefined ? {} : { stop: saved } })
+    );
+    await flushPromises();
+    setReportValidity(wrapper, true);
+
+    await wrapper.get('form').trigger('submit');
+    await flushPromises();
+
+    expect(appletApiMock.applets.saveConfig).toHaveBeenCalledWith(expect.any(String), {
+      appId: 'weather',
+      config: expected
+    });
+  });
+
   it('loads schema, filters unsupported items, normalizes defaults, and submits install payload', async () => {
     appletApiMock.settings.get.mockResolvedValue(JSON.stringify({ city: 'Amsterdam' }));
     appletApiMock.applets.getSchema.mockResolvedValue(

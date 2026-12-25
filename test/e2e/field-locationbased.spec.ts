@@ -84,4 +84,37 @@ test.describe('FieldLocationbased', () => {
     await options.selectOption({ label: 'Amsterdam, outskirts' });
     await expect(field.getByTestId('locationbased-selected')).toContainText('Amsterdam, outskirts');
   });
+
+  test('picks a place and option, saves, and keeps it after reopening', async ({ page }) => {
+    await goToLocationbasedApplet(page);
+    const field = page.locator('.component--field-locationbased');
+    const submit = page.getByTestId('applet-config-submit');
+
+    await field.locator('input[type="text"]').fill('Rotterdam');
+    await field
+      .getByRole('button', { name: /^Rotterdam, / })
+      .first()
+      .click();
+
+    // Picking a place must not submit the form, and is not enough to save.
+    const options = field.getByTestId('locationbased-options');
+    await expect(options).toBeVisible();
+    await submit.click();
+    await expect(field.locator('input[type="checkbox"]:invalid')).toBeVisible();
+    await expect(options).toBeVisible();
+
+    await options.selectOption({ label: 'Rotterdam, outskirts' });
+    await submit.click();
+    await page.waitForURL(/\/applets$/);
+
+    const link = page
+      .locator('[data-testid="applet-card"][data-applet-package-name="bitcointicker"]')
+      .getByTestId('applet-configure-link');
+    await link.click();
+    await expect(field.getByTestId('locationbased-selected')).toContainText('Rotterdam, outskirts');
+
+    // Saving again works without searching for the place again.
+    await submit.click();
+    await page.waitForURL(/\/applets$/);
+  });
 });

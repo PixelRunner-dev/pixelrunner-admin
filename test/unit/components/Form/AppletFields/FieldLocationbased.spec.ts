@@ -5,6 +5,8 @@ import { ref } from 'vue';
 import FieldLocationbased from '@/components/Form/AppletFields/FieldLocationbased.vue';
 import { appletConfigContextKey } from '@/utils/applet-config-context.ts';
 
+vi.mock('i18next', () => ({ default: { t: (key: string) => key } }));
+
 const mocks = vi.hoisted(() => ({
   getAll: vi.fn(),
   callTypeaheadHandler: vi.fn()
@@ -36,8 +38,8 @@ const HANDLER = 'location$location_handler';
 
 const stubs = {
   LocationSearch: {
-    props: ['id', 'modelValue'],
-    emits: ['update:modelValue'],
+    props: ['id', 'modelValue', 'required'],
+    emits: ['update:modelValue', 'clear'],
     template: '<input :id="id" type="text" data-testid="location-search" />'
   },
   DToggle: {
@@ -80,6 +82,15 @@ function mountField(props: Record<string, unknown> = {}, withContext = true) {
 async function pickPlace(wrapper: ReturnType<typeof mountField>, place = PICKED_PLACE) {
   wrapper.findComponent(stubs.LocationSearch).vm.$emit('update:modelValue', place);
   await flushPromises();
+}
+
+async function chooseOption(wrapper: ReturnType<typeof mountField>, index: number) {
+  await wrapper.find('[data-testid="locationbased-options"]').setValue(String(index));
+}
+
+/** Whether the browser lets the surrounding form be submitted. */
+function canSave(wrapper: ReturnType<typeof mountField>) {
+  return (wrapper.find('input[type="checkbox"]').element as HTMLInputElement).checkValidity();
 }
 
 function lastSavedValue(wrapper: ReturnType<typeof mountField>) {
@@ -131,19 +142,92 @@ describe('FieldLocationbased.vue', () => {
     expect(wrapper.emitted('update:modelValue')).toBeUndefined();
   });
 
-  it('stores the only returned option as {"display","value"} JSON', async () => {
+  it('stores a picked option as {"display","value"} JSON, also when it is the only one', async () => {
     mocks.callTypeaheadHandler.mockResolvedValue([
       { display: 'Rotterdam, Nederland', value: '2747891' }
     ]);
     const wrapper = mountField();
     await pickPlace(wrapper);
+    expect(wrapper.emitted('update:modelValue')).toBeUndefined();
 
-    const saved = lastSavedValue(wrapper);
-    expect(JSON.parse(saved as string)).toEqual({
+    await chooseOption(wrapper, 0);
+
+    expect(JSON.parse(lastSavedValue(wrapper) as string)).toEqual({
       display: 'Rotterdam, Nederland',
       value: '2747891'
     });
-    expect(wrapper.find('[data-testid="locationbased-options"]').exists()).toBe(false);
+  });
+
+  it('keeps a value that is itself JSON unchanged', async () => {
+    const value = '{"station_id":"40000027","station_name":"Berlin, Memhardstr."}';
+    mocks.callTypeaheadHandler.mockResolvedValue([{ display: 'Berlin, Memhardstr.', value }]);
+    const wrapper = mountField();
+    await pickPlace(wrapper);
+    await chooseOption(wrapper, 0);
+
+    expect(JSON.parse(lastSavedValue(wrapper) as string).value).toBe(value);
+  });
+
+  it('blocks saving from picking a place until an option is chosen', async () => {
+    mocks.callTypeaheadHandler.mockResolvedValue([
+      { display: 'Rotterdam, Nederland', value: '2747891' }
+    ]);
+    const wrapper = mountField();
+    expect(canSave(wrapper)).toBe(true);
+
+    await pickPlace(wrapper);
+    expect(canSave(wrapper)).toBe(false);
+
+    await chooseOption(wrapper, 0);
+    expect(canSave(wrapper)).toBe(true);
+  });
+
+  it.each([
+    ['no options', () => mocks.callTypeaheadHandler.mockResolvedValue([])],
+    ['an error', () => mocks.callTypeaheadHandler.mockRejectedValue(new Error('rpc failed'))]
+  ])('blocks saving after %s until the place is cleared', async (_case, respond) => {
+    respond();
+    const wrapper = mountField();
+    await pickPlace(wrapper);
+    expect(canSave(wrapper)).toBe(false);
+
+    wrapper.findComponent(stubs.LocationSearch).vm.$emit('clear');
+    await flushPromises();
+
+    expect(canSave(wrapper)).toBe(true);
+    expect(wrapper.find('[data-testid="locationbased-empty"]').exists()).toBe(false);
+    expect(wrapper.find('[data-testid="locationbased-error"]').exists()).toBe(false);
+  });
+
+  it('can be saved again without searching when an option was saved before', async () => {
+    const wrapper = mountField({
+      modelValue: JSON.stringify({ display: 'De Bilt, Nederland', value: '2757783' })
+    });
+    await flushPromises();
+
+    expect(wrapper.findComponent(stubs.LocationSearch).props('required')).toBe(false);
+    expect(canSave(wrapper)).toBe(true);
+  });
+
+  it('accepts a saved option that is among the new results', async () => {
+    const option = { display: 'Rotterdam, Nederland', value: '2747891' };
+    mocks.callTypeaheadHandler.mockResolvedValue([option]);
+    const wrapper = mountField({ modelValue: JSON.stringify(option) });
+    await pickPlace(wrapper);
+
+    expect(canSave(wrapper)).toBe(true);
+  });
+
+  it('forgets the device location when the toggle is turned off again', async () => {
+    const wrapper = mountField();
+    const toggle = wrapper.find('input[type="checkbox"]');
+    await toggle.setValue(true);
+    await flushPromises();
+    expect(canSave(wrapper)).toBe(false);
+
+    await toggle.setValue(false);
+    await flushPromises();
+    expect(canSave(wrapper)).toBe(true);
   });
 
   it('lets the user choose between several options', async () => {
@@ -201,6 +285,8 @@ describe('FieldLocationbased.vue', () => {
       HANDLER,
       JSON.stringify(DEVICE_LOCATION)
     );
+    expect(canSave(wrapper)).toBe(false);
+    await chooseOption(wrapper, 0);
     expect(JSON.parse(lastSavedValue(wrapper) as string)).toEqual({
       display: 'Amsterdam, Nederland',
       value: '2759794'
@@ -240,8 +326,11 @@ describe('FieldLocationbased.vue', () => {
     resolveFirst([{ display: 'Amsterdam, Nederland', value: '2759794' }]);
     await flushPromises();
 
-    expect(JSON.parse(lastSavedValue(wrapper) as string).value).toBe('2747891');
-    expect(wrapper.emitted('update:modelValue')).toHaveLength(1);
+    const options = wrapper.find('[data-testid="locationbased-options"]').findAll('option');
+    expect(options.map((o) => o.text())).toEqual([
+      'fieldLocationbasedComponent.chooseOption',
+      'Rotterdam, Nederland'
+    ]);
   });
 
   it('uses the device location as the place when the toggle is enabled', async () => {

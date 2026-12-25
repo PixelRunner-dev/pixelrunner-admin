@@ -581,7 +581,8 @@
     "error": "Orte konnten nicht vom Applet geladen werden.",
     "noOptions": "Das Applet hat für diesen Ort keine Ergebnisse gefunden. Versuche einen anderen Ort.",
     "selected": "Ausgewählt: {{display}}",
-    "chooseOption": "Ort auswählen"
+    "chooseOption": "Ort auswählen",
+    "optionMissing": "Wähle vor dem Speichern einen der Orte unten aus oder lösche den Ort."
   },
   "fieldOauth2Component": {
     "connect": "Verbinden",

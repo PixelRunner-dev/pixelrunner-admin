@@ -20,6 +20,7 @@ interface Props {
   modelValue?: LocationResult;
   defaultQuery?: string;
   default?: LocationResult;
+  required?: boolean;
 }
 
 type RawPlace = Omit<Place, 'lat' | 'lng'> & {
@@ -27,10 +28,11 @@ type RawPlace = Omit<Place, 'lat' | 'lng'> & {
   lng: number | string;
 };
 
-const { id, defaultQuery, default: defaultValue }: Props = defineProps<Props>();
+const { id, defaultQuery, default: defaultValue, required = true } = defineProps<Props>();
 
 const emit = defineEmits<{
   'update:modelValue': [value: LocationResult];
+  clear: [];
 }>();
 
 const query = ref(defaultValue?.desc || defaultQuery || '');
@@ -115,6 +117,10 @@ function onInput(e: Event) {
   if (selected.value && v.length > 0) {
     const expectedValue = `${selected.value.name}, ${getCountryName(selected.value.country)}`;
     if (v !== expectedValue) selected.value = null;
+  }
+  if (!v) {
+    selected.value = null;
+    emit('clear');
   }
   validateInput();
 
@@ -201,7 +207,7 @@ onBeforeUnmount(() => {
         autocomplete="off"
         :aria-controls="`${id}-suggestions`"
         validator
-        required
+        :required
         @input="onInput"
         @keyup.escape="suggestions = []"
         @keyup.down="suggestions.length && suggestionsEl?.querySelector('button')?.focus()"
@@ -219,6 +225,7 @@ onBeforeUnmount(() => {
     >
       <template v-for="s in suggestions" :key="s.lat + '' + s.lng">
         <button
+          type="button"
           class="block mx-1 px-[10px] py-2 hover:bg-neutral hover:text-neutral-content cursor-pointer w-full -translate-1 text-left rounded-field focus:outline-none focus:bg-neutral focus:text-neutral-content"
           @click="choose(s)"
           @keyup.escape="suggestions = []"

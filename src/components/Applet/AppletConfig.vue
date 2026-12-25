@@ -161,7 +161,13 @@ const parseSettingValue = (value: unknown): AppletConfigurationValue | null => {
   return null;
 };
 
-const getSchemaItemInitialValue = (item: IAppletSchemaObject): AppletConfigurationValue => {
+const getSchemaItemInitialValue = (
+  item: IAppletSchemaObject
+): AppletConfigurationValue | undefined => {
+  // Left out until an option is picked: applets fall back to their own default
+  // only when the key is missing, and fail on an empty string.
+  if (item.type === 'locationbased') return item.default || undefined;
+
   if (item.default !== undefined) {
     return item.default;
   }
@@ -184,7 +190,8 @@ const createInitialConfigurationValues = (
   items: IAppletSchemaObject[]
 ): Record<string, AppletConfigurationValue> => {
   return items.reduce<Record<string, AppletConfigurationValue>>((values, item) => {
-    values[item.id] = getSchemaItemInitialValue(item);
+    const value = getSchemaItemInitialValue(item);
+    if (value !== undefined) values[item.id] = value;
 
     return values;
   }, {});

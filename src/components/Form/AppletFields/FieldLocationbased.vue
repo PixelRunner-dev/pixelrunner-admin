@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue';
+import { computed, inject, onMounted, ref, watch } from 'vue';
+import i18next from 'i18next';
 
 import LocationSearch, {
   type LocationResult
@@ -35,13 +36,18 @@ const ctx = inject(appletConfigContextKey, null);
 const { applets, settings } = useClientApi();
 
 const useDeviceLocation = ref(false);
-const place = ref<LocationResult>(
-  isPlace(modelValue.value) ? modelValue.value : { lat: '', lng: '' }
-);
+const emptyPlace: LocationResult = { lat: '', lng: '' };
+const place = ref<LocationResult>(isPlace(modelValue.value) ? modelValue.value : emptyPlace);
 const options = ref<ITypeaheadOption[]>([]);
 const isLoading = ref(false);
 const hasError = ref(false);
 const hasSearched = ref(false);
+const isOptionChosen = ref(false);
+const rootRef = ref<HTMLElement | null>(null);
+// A place alone is not a value. Without this check, saving would silently drop it.
+const isOptionMissing = computed(
+  () => Boolean(place.value.lat && place.value.lng) && !isOptionChosen.value
+);
 let requestSeq = 0;
 
 function isPlace(value: unknown): value is LocationResult {
@@ -89,14 +95,19 @@ const selectedIndex = computed({
 
 function selectOption(option: ITypeaheadOption) {
   modelValue.value = JSON.stringify({ display: option.display, value: option.value });
+  isOptionChosen.value = true;
 }
 
 async function loadOptions(next: LocationResult) {
+  const seq = ++requestSeq;
+  options.value = [];
+  isOptionChosen.value = false;
+  hasError.value = false;
+  hasSearched.value = false;
+  isLoading.value = false;
   if (!next.lat || !next.lng || !handler || !ctx || !applets) return;
 
-  const seq = ++requestSeq;
   isLoading.value = true;
-  hasError.value = false;
 
   try {
     const result = await applets.callTypeaheadHandler(
@@ -106,10 +117,10 @@ async function loadOptions(next: LocationResult) {
     );
     if (seq !== requestSeq) return;
     options.value = result;
-    if (result.length === 1) selectOption(result[0]);
+    // The saved option can be among the results; then there is nothing left to choose.
+    isOptionChosen.value = selectedIndex.value !== '';
   } catch {
     if (seq !== requestSeq) return;
-    options.value = [];
     hasError.value = true;
   } finally {
     if (seq === requestSeq) {
@@ -122,28 +133,51 @@ async function loadOptions(next: LocationResult) {
 watch(place, (next) => void loadOptions(next), { immediate: true });
 
 watch(useDeviceLocation, async (enabled) => {
-  if (!enabled || !settings) return;
+  if (!enabled) {
+    place.value = emptyPlace;
+    return;
+  }
+  if (!settings) return;
   try {
     const allSettings = await settings.getAll();
     const locationSetting = allSettings.find((s) => s.key === 'location');
-    if (locationSetting?.value) {
+    if (useDeviceLocation.value && locationSetting?.value) {
       place.value = JSON.parse(locationSetting.value) as LocationResult;
     }
   } catch {
     // ignore parse/API errors — keep existing value
   }
 });
+
+// Uses the form's own validation. The toggle carries the message, because it is
+// the only control that is always visible.
+function updateValidity() {
+  rootRef.value
+    ?.querySelector<HTMLInputElement>('input[type="checkbox"]')
+    ?.setCustomValidity(
+      isOptionMissing.value ? i18next.t('fieldLocationbasedComponent.optionMissing') : ''
+    );
+}
+
+onMounted(updateValidity);
+watch(isOptionMissing, updateValidity);
 </script>
 
 <template>
-  <div class="component--field-locationbased" :data-handler="handler">
+  <div ref="rootRef" class="component--field-locationbased" :data-handler="handler">
     <label class="flex items-center gap-2 mb-2 text-sm cursor-pointer">
       <DToggle v-model="useDeviceLocation" :id="`${id}-use-device`" />
       <span data-testid="use-device-location-label">{{
         $t('fieldLocationbasedComponent.useDeviceLocation')
       }}</span>
     </label>
-    <LocationSearch v-if="!useDeviceLocation" :id v-model="place" />
+    <LocationSearch
+      v-if="!useDeviceLocation"
+      :id
+      v-model="place"
+      :required="false"
+      @clear="place = emptyPlace"
+    />
 
     <p v-if="isLoading" class="mt-2 text-sm" data-testid="locationbased-loading">
       {{ $t('fieldLocationbasedComponent.loading') }}
@@ -159,7 +193,7 @@ watch(useDeviceLocation, async (enabled) => {
       {{ $t('fieldLocationbasedComponent.noOptions') }}
     </p>
     <DSelect
-      v-else-if="options.length > 1"
+      v-else-if="options.length"
       :id="`${id}-options`"
       v-model="selectedIndex"
       class="mt-2"

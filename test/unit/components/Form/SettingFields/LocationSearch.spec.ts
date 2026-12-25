@@ -4,6 +4,7 @@ import LocationSearch from '@/components/Form/SettingFields/LocationSearch.vue';
 
 vi.mock('i18next', () => ({
   default: {
+    language: 'en',
     t: (key: unknown) => String(key)
   }
 }));
@@ -230,5 +231,63 @@ describe('LocationSearch.vue', () => {
 
     await wrapper.setProps({ modelValue: second });
     expect(wrapper.props('modelValue')).toEqual(second);
+  });
+
+  it('picks a suggestion without submitting the surrounding form', async () => {
+    // jsdom looks like Safari, which searches on the main thread instead of in the worker.
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Chrome');
+    let worker: { onmessage?: (event: { data: unknown }) => void } = {};
+    vi.stubGlobal(
+      'Worker',
+      class {
+        postMessage = vi.fn();
+        terminate = vi.fn();
+        constructor() {
+          worker = this as typeof worker;
+        }
+      }
+    );
+    const onSubmit = vi.fn((event: Event) => event.preventDefault());
+    const wrapper = mount(
+      {
+        components: { LocationSearch },
+        setup: () => ({ onSubmit }),
+        template: '<form @submit="onSubmit"><LocationSearch id="place" :required="false" /></form>'
+      },
+      { attachTo: document.body, global: { mocks: { $t: (key: string) => key } } }
+    );
+    worker.onmessage?.({
+      data: {
+        type: 'results',
+        results: [{ name: 'Amsterdam', country: 'NL', lat: 52.37, lng: 4.89 }]
+      }
+    });
+    await wrapper.vm.$nextTick();
+
+    const button = wrapper.get('button');
+    (button.element as HTMLButtonElement).click();
+
+    expect(wrapper.findComponent(LocationSearch).emitted('update:modelValue')?.[0]).toEqual([
+      expect.objectContaining({ lat: '52.37', lng: '4.89', locality: 'Amsterdam' })
+    ]);
+    expect(onSubmit).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it('emits clear when the text is removed and is only required by default', async () => {
+    const global = { mocks: { $t: (key: string) => key } };
+    const wrapper = mount(LocationSearch, { props: { id: 'p', required: false }, global });
+    const input = wrapper.get('input');
+    expect(input.attributes('required')).toBeUndefined();
+    expect(
+      mount(LocationSearch, { props: { id: 'q' }, global })
+        .get('input')
+        .attributes()
+    ).toHaveProperty('required');
+
+    await input.setValue('Ams');
+    expect(wrapper.emitted('clear')).toBeUndefined();
+    await input.setValue('');
+    expect(wrapper.emitted('clear')).toHaveLength(1);
   });
 });

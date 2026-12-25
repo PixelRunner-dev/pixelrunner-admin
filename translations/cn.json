@@ -581,7 +581,8 @@
     "error": "无法从小程序加载位置。",
     "noOptions": "小程序未找到该地点的位置。请尝试其他地点。",
     "selected": "已选择：{{display}}",
-    "chooseOption": "选择位置"
+    "chooseOption": "选择位置",
+    "optionMissing": "保存前，请选择下面的一个位置，或清除地点。"
   },
   "fieldOauth2Component": {
     "connect": "连接",
