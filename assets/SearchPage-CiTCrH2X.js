@@ -1,1 +1,0 @@
-import{I as e,U as t,V as n,bt as r,et as i,z as a}from"./index-DbHsMcHr.js";import{t as o}from"./LibrarySearch-Di9OoAjx.js";var s=t({__name:`SearchPage`,setup(t){return(t,s)=>(i(),a(`main`,null,[e(`h1`,null,r(t.$t(`searchPage.title`)),1),n(o),e(`p`,null,r(t.$t(`searchPage.searchingFor`,{query:t.$route.query.q})),1)]))}});export{s as default};

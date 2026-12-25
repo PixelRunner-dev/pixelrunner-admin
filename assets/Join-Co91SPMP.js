@@ -1,0 +1,1 @@
+import{U as e,et as t,rt as n,vt as r,z as i}from"./index-ChTVmnbS.js";var a=e({__name:`Join`,props:{direction:{},horizontal:{type:Boolean},vertical:{type:Boolean}},setup(e){return(a,o)=>(t(),i(`div`,{class:r([`join`,{"join-vertical":e.direction===`vertical`||e.vertical,"join-horizontal":e.direction===`horizontal`||e.horizontal}])},[n(a.$slots,`default`)],2))}});export{a as t};
