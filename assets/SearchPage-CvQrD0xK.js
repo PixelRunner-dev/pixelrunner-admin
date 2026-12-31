@@ -1,0 +1,1 @@
+import{I as e,U as o,V as n,bt as r,et as i,z as a}from"./index-nTpoSBMG.js";import{t}from"./LibrarySearch-BSnKoWwj.js";var s=o({__name:`SearchPage`,setup(o){return(o,s)=>(i(),a(`main`,null,[e(`h1`,null,r(o.$t(`searchPage.title`)),1),n(t),e(`p`,null,r(o.$t(`searchPage.searchingFor`,{query:o.$route.query.q})),1)]))}});export{s as default};

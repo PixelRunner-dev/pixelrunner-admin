@@ -1,0 +1,1 @@
+import{I as e,bt as t,et as n,y as r,z as i}from"./index-nTpoSBMG.js";var a=r({},[[`render`,function(r,a){return n(),i(`main`,null,[e(`h1`,null,t(r.$t(`updatePage.title`)),1)])}]]);export{a as default};

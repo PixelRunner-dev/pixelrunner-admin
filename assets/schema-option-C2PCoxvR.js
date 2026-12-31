@@ -1,0 +1,1 @@
+function e({display:e,value:t}){return JSON.stringify({display:e,value:t})}function t(e){if(typeof e!=`string`||!e)return null;try{let t=JSON.parse(e);return!t||typeof t!=`object`||!(`value`in t)?null:{display:typeof t.display==`string`?t.display:String(t.value),value:t.value}}catch{return null}}export{e as n,t};
